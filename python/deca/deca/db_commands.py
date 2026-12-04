@@ -609,7 +609,11 @@ class Processor:
             self._comm.trace('Processing Adf Initial: {} {} {}'.format(node.uid, node.v_hash_to_str, node.v_path))
 
         try:
-            adf = db.node_read_adf(node)
+            # lite read skips string-free structure arrays (e.g. terrain stream patch data); the intents table
+            # walk below needs nested values, so re-read those in full
+            adf = db.node_read_adf(node, lite=True)
+            if adf is not None and len(adf.table_instance) > 0 and adf.table_instance[0].name == b'intenttable':
+                adf = db.node_read_adf(node)
 
             for sh in adf.table_stringhash:
                 db.propose_string(sh.value, node)

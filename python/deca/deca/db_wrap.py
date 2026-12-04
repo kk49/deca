@@ -121,8 +121,8 @@ class DbWrap:
     def index_offset_set(self, index_offset):
         self._index_offset = index_offset
 
-    def node_read_adf(self, node):
-        return self._adf_db.read_node(self._db, node)
+    def node_read_adf(self, node, lite=False):
+        return self._adf_db.read_node(self._db, node, lite=lite)
 
     def process_adf_in_exe(self, exe_path, node_uid):
         return self._adf_db.process_adf_in_exe(exe_path, node_uid)

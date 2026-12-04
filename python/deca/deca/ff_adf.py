@@ -522,9 +522,96 @@ def adf_value_extract(v):
         return v
 
 
+_STRING_BEARING_TYPES = {0x8955583e, 0xdefe88ed, 0x178842fe}  # string, deferred value, gdcc
+_PRIMITIVE_TYPES = {
+    typedef_s8, typedef_u8, typedef_s16, typedef_u16, typedef_s32, typedef_u32,
+    typedef_s64, typedef_u64, typedef_f32, typedef_f64}
+
+
+def _type_may_hold_strings(type_id, map_typedef, memo, stack=None):
+    """True if reading type_id could add to found_strings (or raise on a missing type). Conservative: unknown -> True."""
+    if type_id in memo:
+        return memo[type_id]
+    if type_id in _PRIMITIVE_TYPES:
+        return False
+    if type_id in _STRING_BEARING_TYPES or type_id not in map_typedef:
+        return True
+    if stack is None:
+        stack = set()
+    if type_id in stack:  # recursive type, be conservative
+        return True
+    stack.add(type_id)
+    td = map_typedef[type_id]
+    if td.metatype == 1:
+        r = any(_type_may_hold_strings(m.type_hash, map_typedef, memo, stack) for m in td.members)
+    elif td.metatype in {3, 4}:
+        r = _type_may_hold_strings(td.element_type_hash, map_typedef, memo, stack)
+    elif td.metatype in {2, 7, 8, 9}:  # pointer, bitfield, enum, string hash
+        r = False
+    else:
+        r = True
+    stack.discard(type_id)
+    memo[type_id] = r
+    return r
+
+
+_PRIMITIVE_SIZES = {
+    typedef_s8: 1, typedef_u8: 1, typedef_s16: 2, typedef_u16: 2, typedef_s32: 4, typedef_u32: 4,
+    typedef_s64: 8, typedef_u64: 8, typedef_f32: 4, typedef_f64: 8}
+
+
+def _type_flat_layout(type_id, map_typedef, memo, stack=None):
+    """(stride, extent) for a type whose full read stays inside its own bytes and can only fail by running out of
+    data: stride is how far read_instance advances, extent is the furthest byte it reads. None if the type follows
+    offsets elsewhere or could fail some other way."""
+    key = ('flat', type_id)
+    if key in memo:
+        return memo[key]
+    if type_id in _PRIMITIVE_SIZES:
+        s = _PRIMITIVE_SIZES[type_id]
+        return s, s
+    if type_id in _STRING_BEARING_TYPES or type_id not in map_typedef:
+        return None
+    if stack is None:
+        stack = set()
+    if type_id in stack:
+        return None
+    stack.add(type_id)
+    td = map_typedef[type_id]
+    r = None
+    if td.metatype == 1:  # structure: members read at p0 + offset, then position moves to p0 + size
+        extent = 0
+        for m in td.members:
+            ml = _type_flat_layout(m.type_hash, map_typedef, memo, stack)
+            if ml is None:
+                extent = None
+                break
+            extent = max(extent, m.offset + ml[1])
+        if extent is not None:
+            r = (td.size, extent)
+    elif td.metatype == 4:  # inline array: elements read back to back
+        el = _type_flat_layout(td.element_type_hash, map_typedef, memo, stack)
+        if el is not None:
+            n = td.element_length
+            r = (n * el[0], (n - 1) * el[0] + el[1] if n > 0 else 0)
+    elif td.metatype == 2:  # pointer, read as u64
+        r = (8, 8)
+    elif td.metatype == 7 and td.size in {1, 2, 4, 8}:  # bitfield
+        r = (td.size, td.size)
+    elif td.metatype == 8 and td.size == 4:  # enum
+        r = (4, 4)
+    elif td.metatype == 9:  # string hash: 4, 6 or 8 bytes, otherwise raw bytes of that size
+        r = (td.size, td.size)
+    stack.discard(type_id)
+    memo[key] = r
+    return r
+
+
 def read_instance(
         buffer, n_buffer, buffer_pos, type_id, map_typedef, map_string_hash, abs_offset,
-        bit_offset=None, found_strings=None):
+        bit_offset=None, found_strings=None, lite_memo=None):
+    """lite_memo: when a dict is passed (scan mode), arrays of non-primitive elements that cannot hold strings
+    are not decoded; their value is left as None. found_strings is identical to a full read."""
     dpos = buffer_pos
     if type_id == typedef_s8:
         v, buffer_pos = ff_read_s8(buffer, n_buffer, buffer_pos)
@@ -586,7 +673,7 @@ def read_instance(
             try:
                 v, buffer_pos = read_instance(
                     buffer, n_buffer, buffer_pos, v0[2], map_typedef, map_string_hash, abs_offset,
-                    found_strings=found_strings)
+                    found_strings=found_strings, lite_memo=lite_memo)
             except EDecaMissingAdfType as e:
                 v = f"!!!MISSING TYPE:  0x{e.type_id:08x} in 0x{v0[2]:08x}[{v0[1]}]"
             buffer_pos = opos
@@ -716,7 +803,7 @@ def read_instance(
                 nm = m.name_utf8
                 vt, buffer_pos = read_instance(
                     buffer, n_buffer, buffer_pos, m.type_hash, map_typedef, map_string_hash, abs_offset,
-                    bit_offset=m.bit_offset, found_strings=found_strings)
+                    bit_offset=m.bit_offset, found_strings=found_strings, lite_memo=lite_memo)
                 v[nm] = vt
                 # print(nm, vt)
             p1 = buffer_pos
@@ -771,6 +858,15 @@ def read_instance(
                 v, buffer_pos = ff_read_f32s(buffer, n_buffer, buffer_pos, length)
             elif type_def.element_type_hash == typedef_f64:
                 v, buffer_pos = ff_read_f64s(buffer, n_buffer, buffer_pos, length)
+            elif type_def.metatype == 3 and lite_memo is not None and \
+                    not _type_may_hold_strings(type_def.element_type_hash, map_typedef, lite_memo) and \
+                    _type_flat_layout(type_def.element_type_hash, map_typedef, lite_memo) is not None:
+                # scan mode: nothing to harvest. Still fail exactly where a full read would: when the table runs
+                # past the end of the buffer. Position is restored from opos below.
+                stride, extent = _type_flat_layout(type_def.element_type_hash, map_typedef, lite_memo)
+                if length > 0 and offset + (length - 1) * stride + extent > n_buffer:
+                    raise FFError('ff_read: not enough data')
+                v = None
             else:
                 v = [None] * length
                 for i in range(length):
@@ -782,7 +878,7 @@ def read_instance(
                     v[i], buffer_pos = read_instance(
                         buffer, n_buffer, buffer_pos,
                         type_def.element_type_hash, map_typedef, map_string_hash, abs_offset,
-                        found_strings=found_strings)
+                        found_strings=found_strings, lite_memo=lite_memo)
 
                     p1 = buffer_pos
                     # print(p0, p1, p1-p0)
@@ -940,7 +1036,7 @@ class Adf:
 
         return sbuf
 
-    def deserialize(self, fp, map_typedef=None, process_instances=True):
+    def deserialize(self, fp, map_typedef=None, process_instances=True, lite=False):
         if map_typedef is None:
             map_typedef = {}
 
@@ -1029,7 +1125,7 @@ class Adf:
                 v, buffer_pos = read_instance(
                     buffer, n_buffer, buffer_pos,
                     ins.type_hash, self.extended_map_typedef, self.map_stringhash, ins.offset,
-                    found_strings=self.found_strings)
+                    found_strings=self.found_strings, lite_memo={} if lite else None)
                 self.table_instance_full_values[i] = v
                 self.table_instance_values[i] = adf_value_extract(v)
                 # except EDecaMissingAdfType as ae:
@@ -1095,13 +1191,13 @@ class AdfDatabase:
 
         return adf_sub_files
 
-    def _load_adf(self, buffer):
+    def _load_adf(self, buffer, lite=False):
         with ArchiveFile(io.BytesIO(buffer)) as fp:
             obj = Adf()
             try:
                 # import time
                 # t0 = time.time()
-                obj.deserialize(fp, self.type_map_def)
+                obj.deserialize(fp, self.type_map_def, lite=lite)
                 # t1 = time.time()
                 # print(f'Time ADF = {t1 - t0}')
 
@@ -1111,7 +1207,7 @@ class AdfDatabase:
             except EDecaErrorParse:
                 return None
 
-    def _load_adf_bare(self, buffer, adf_type, offset, size):
+    def _load_adf_bare(self, buffer, adf_type, offset, size, lite=False):
         if adf_type not in self.type_map_def:
             raise EDecaMissingAdfType(adf_type)
 
@@ -1143,7 +1239,8 @@ class AdfDatabase:
                 buffer_pos = ins.offset
                 v, buffer_pos = read_instance(
                     buffer, n_buffer, buffer_pos,
-                    ins.type_hash, obj.extended_map_typedef, obj.map_stringhash, 0, found_strings=obj.found_strings)
+                    ins.type_hash, obj.extended_map_typedef, obj.map_stringhash, 0, found_strings=obj.found_strings,
+                    lite_memo={} if lite else None)
                 obj.table_instance_full_values[i] = v
                 obj.table_instance_values[i] = adf_value_extract(v)
 
@@ -1151,25 +1248,26 @@ class AdfDatabase:
         except EDecaErrorParse:
             return None
 
-    def read_node(self, vfs: VfsDatabase, node: VfsNode):
+    def read_node(self, vfs: VfsDatabase, node: VfsNode, lite=False):
+        """lite=True: for the project scan only; skips decoding string-free structure arrays (values left None)."""
         with vfs.file_obj_from(node) as f:
             buffer = f.read()
 
         try:
             if node.file_type == FTYPE_ADF_BARE:
-                adf = self._load_adf_bare(buffer, node.file_sub_type, node.offset, node.size_u)
+                adf = self._load_adf_bare(buffer, node.file_sub_type, node.offset, node.size_u, lite=lite)
             elif node.file_type == FTYPE_ADF0:
                 if node.file_sub_type is None:
                     adf_type = struct.unpack('I', buffer[4:8])[0]
                 else:
                     adf_type = node.file_sub_type
                 skip = 8  # skip magic and type id
-                adf = self._load_adf_bare(buffer[skip:], adf_type, 0, node.size_u - skip)
+                adf = self._load_adf_bare(buffer[skip:], adf_type, 0, node.size_u - skip, lite=lite)
             elif node.file_type == FTYPE_ADF5:
                 skip = 5
-                adf = self._load_adf(buffer[skip:])
+                adf = self._load_adf(buffer[skip:], lite=lite)
             else:
-                adf = self._load_adf(buffer)
+                adf = self._load_adf(buffer, lite=lite)
         except EDecaMissingAdfType as ae:
             self.type_missing.add((ae.type_id, node.uid))
             self._type_map_updated = True

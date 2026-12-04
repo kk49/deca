@@ -34,6 +34,20 @@ def file_stats(f, file_size):
     return counts
 
 
+_text_bytes = np.zeros((256,), dtype=bool)
+_text_bytes[[9, 10, 13] + list(range(20, 128))] = True
+
+
+def is_text_file(f):
+    """Same answer as comparing file_stats() totals, but stops at the first non-text byte."""
+    while True:
+        buf = f.read(1024 * 1024)
+        if len(buf) == 0:
+            return True
+        if not _text_bytes[np.frombuffer(bytes(buf), dtype=np.uint8)].all():
+            return False
+
+
 def determine_file_type_and_size(f, file_size0):
     file_type = None
     file_sub_type = None
@@ -115,10 +129,7 @@ def determine_file_type_and_size(f, file_size0):
 
     if file_type is None:  # text file only contains text bytes, json, xml, ...
         fm.seek(start_pos)
-        counts = file_stats(fm, file_size0)
-        all_sum = np.sum(counts)
-        pri_sum = np.sum(counts[[9, 10, 13] + list(range(20, 128))])
-        if all_sum == pri_sum:
+        if is_text_file(fm):
             file_type = FTYPE_TXT
 
     return file_type, file_size, magic_int, file_sub_type

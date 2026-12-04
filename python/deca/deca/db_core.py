@@ -1006,18 +1006,31 @@ class VfsDatabase(DbBase):
     def object_info_add_many(self, objects):
         # uid(ROWID), src_node_id, offset, class_str(_rowid), name_str(_rowid), object_id
 
-        # prepare strings
-        class_strs = [class_str for _, _, _, class_str, _, _ in objects if class_str is not None]
-        name_strs = [name_str for _, _, _, _, name_str, _ in objects if name_str is not None]
-        str_set = set(class_strs + name_strs)
+        # prepare strings, looked up in batches rather than one query per string
+        str_set = {s for o in objects for s in (o[3], o[4]) if s is not None}
         str_lookup = {}
-        for s in str_set:
-            result = self.db_query_all(
-                "SELECT rowid FROM core_strings WHERE string=(?)",
-                (s,),
+        str_list = sorted(str_set)
+        for i in range(0, len(str_list), 500):
+            chunk = str_list[i:i + 500]
+            rows = self.db_query_all(
+                "SELECT string, min(rowid) FROM core_strings WHERE string IN ({}) GROUP BY string".format(
+                    ','.join('?' * len(chunk))),
+                chunk,
                 dbg='object_info_add_many:0:select')
+            str_lookup.update(rows)
 
-            str_lookup[s] = result[0][0]
+        missing = [s for s in str_list if s not in str_lookup]
+        if missing:
+            # propose_string() stores a cleaned-up form of each string (backslashes become '/', non-ascii
+            # characters are dropped), so a name such as 'variation_22 --- very rare any \ acromelanistic'
+            # is not found verbatim. Store the exact string instead of crashing with IndexError (#182).
+            self.hash_string_add_many_basic([make_hash_string_tuple(to_str(s).encode('utf-8')) for s in missing])
+            for s in missing:
+                result = self.db_query_all(
+                    "SELECT rowid FROM core_strings WHERE string=(?)",
+                    (s,),
+                    dbg='object_info_add_many:0:select_after_insert')
+                str_lookup[s] = result[0][0]
 
         str_lookup[None] = None
 
@@ -1034,14 +1047,22 @@ class VfsDatabase(DbBase):
         self.db_conn.commit()
         self.db_changed_signal.call()
 
-        # lookup records to get obj_rowids
+        # lookup records to get obj_rowids, one query per batch of source files
+        src_ids = sorted({o[1] for o in objects})
+        pos_to_rowid = {}
+        for i in range(0, len(src_ids), 500):
+            chunk = src_ids[i:i + 500]
+            rows = self.db_query_all(
+                "SELECT node_id_src, offset, rowid FROM core_objects WHERE node_id_src IN ({})".format(
+                    ','.join('?' * len(chunk))),
+                chunk,
+                dbg='object_info_add_many:2:select')
+            for src_node_id, offset, rowid in rows:
+                pos_to_rowid[(src_node_id, offset)] = rowid
+
         obj_rowids = {}
         for uid, src_node_id, offset, class_str, name_str, object_id in objects:
-            result = self.db_query_all(
-                "SELECT rowid FROM core_objects WHERE node_id_src=(?) AND offset=(?)",
-                (src_node_id, offset),
-                dbg='object_info_add_many:2:select')
-            obj_rowids[uid] = result[0][0]
+            obj_rowids[uid] = pos_to_rowid[(src_node_id, offset)]
 
         return obj_rowids
 
@@ -1269,6 +1290,17 @@ class VfsDatabase(DbBase):
         return adf_map, adf_missing
 
     def generate_cache_file_name(self, node: VfsNode, ext = '.dat'):
+        # the cache folder depends only on the parent chain's p_path / v_hash (and ext), which never change,
+        # so remember it instead of walking the parents with a database query per level for every file
+        memo = self.__dict__.setdefault('_cache_dir_memo', {})
+        key = (node.pid, ext)
+        cache_dir = memo.get(key)
+        if cache_dir is None:
+            cache_dir = self._generate_cache_dir(node, ext)
+            memo[key] = cache_dir
+        return UniPath.join(cache_dir, node.v_hash_to_str() + ext)
+
+    def _generate_cache_dir(self, node: VfsNode, ext):
         pid = node.pid
         parent_nodes = []
         parent_paths = []
@@ -1287,14 +1319,13 @@ class VfsDatabase(DbBase):
             if pp is not None:
                 parent_paths.append(pp)
         cache_dir = UniPath.join(self.working_dir, '__CACHE__/', *parent_paths[::-1])
-        file_name = UniPath.join(cache_dir, node.v_hash_to_str() + ext)
 
         global dumped_cache_dir
         if not dumped_cache_dir:
             dumped_cache_dir = True
             self.logger.log(f'CACHE DIRECTORY -> {cache_dir}')
 
-        return file_name
+        return cache_dir
 
     def file_obj_from(self, node: VfsNode, compression_pass = False):
         compression_type = node.compression_type_get()

@@ -37,7 +37,7 @@ def ux_to_fx_to_f32(s, e, f, den):
     elif e == 31 and f == 0:
         return np.float32(s * np.inf)
     elif e == 0 and f != 0:
-        return np.float(s * (2.0**(e-14)) * f * den)
+        return np.float32(s * (2.0**(e-14)) * f * den)
     elif e == 0 and f == 0:
         return np.float32(s * 0.0)
     else:

@@ -118,7 +118,7 @@ deploy:
   description: 'Test Release'
   provider: GitHub
   auth_token:
-    secure: fJVvaKg5+L0c1JRWMkuTHDvGKEU5xqjlCCI0vdQzN6M7uiTn54ZN0eJQ6Dx830HX
+    secure: tajN0+Es9VVmSNgDO+znD2zyt/TEMxtGO85wYsu3TIMsNs+VArvgLwL6ru95g1UW
   on:
     # branch: master                 # release from master branch only
     APPVEYOR_REPO_TAG: true        # deploy on tag push only

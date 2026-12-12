@@ -231,46 +231,70 @@ class VfsNode:
 
 core_nodes_definition = \
     '''
-    CREATE TABLE IF NOT EXISTS "core_nodes" (
-        "node_id" INTEGER NOT NULL UNIQUE,
-        "flags" INTEGER,
-        "parent_id" INTEGER,
-        "parent_index" INTEGER,
-        "parent_offset" INTEGER,
-        "v_hash" INTEGER,
-        "v_path" TEXT,
-        "p_path" TEXT,
-        "content_hash" TEXT,
-        "magic" INTEGER,
-        "file_type" TEXT,
-        "ext_hash" INTEGER,
-        "size_c" INTEGER,
-        "size_u" INTEGER,
-        "file_sub_type" INTEGER,
-        "used_at_runtime_depth" INTEGER,
-        PRIMARY KEY("node_id")
+    CREATE TABLE IF NOT EXISTS "core_nodes"
+    (
+        "node_id"
+        INTEGER
+        NOT
+        NULL
+        UNIQUE,
+        "flags"
+        INTEGER,
+        "parent_id"
+        INTEGER,
+        "parent_index"
+        INTEGER,
+        "parent_offset"
+        INTEGER,
+        "v_hash"
+        INTEGER,
+        "v_path"
+        TEXT,
+        "p_path"
+        TEXT,
+        "content_hash"
+        TEXT,
+        "magic"
+        INTEGER,
+        "file_type"
+        TEXT,
+        "ext_hash"
+        INTEGER,
+        "size_c"
+        INTEGER,
+        "size_u"
+        INTEGER,
+        "file_sub_type"
+        INTEGER,
+        "used_at_runtime_depth"
+        INTEGER,
+        PRIMARY
+        KEY
+    (
+        "node_id"
     )
+        )
     '''
 
 core_nodes_update_all_where_node_id = \
     """
-    UPDATE core_nodes SET
-    flags=(?),
-    parent_id=(?),
-    parent_index=(?),
-    parent_offset=(?),
-    v_hash=(?),
-    v_path=(?),
-    p_path=(?),
-    content_hash=(?),
-    magic=(?),
-    file_type=(?),
-    ext_hash=(?),
-    size_c=(?),
-    size_u=(?),
-    file_sub_type=(?),
-    used_at_runtime_depth=(?)
-    WHERE node_id=(?)
+    UPDATE core_nodes
+    SET flags=(?),
+        parent_id=(?),
+        parent_index=(?),
+        parent_offset=(?),
+        v_hash=(?),
+        v_path=(?),
+        p_path=(?),
+        content_hash=(?),
+        magic=(?),
+        file_type=(?),
+        ext_hash=(?),
+        size_c=(?),
+        size_u=(?),
+        file_sub_type=(?),
+        used_at_runtime_depth=(?)
+    WHERE node_id = (?)
     """
 
 core_nodes_field_count = 16
@@ -333,7 +357,7 @@ class VfsDatabase(DbBase):
     def __init__(
             self, project_file, working_dir, logger,
             init_display=False,
-            max_uncompressed_cache_size=(2 * 1024**3)
+            max_uncompressed_cache_size=(2 * 1024 ** 3)
     ):
         super().__init__(UniPath.join(working_dir, 'db', 'core.db'), logger)
 
@@ -419,12 +443,12 @@ class VfsDatabase(DbBase):
         self.db_execute_one(core_nodes_definition)
         self.db_execute_one(
             '''
-            CREATE INDEX IF NOT EXISTS "index_core_nodes_v_path_to_vnode" ON "core_nodes" ("v_path"	ASC);
+            CREATE INDEX IF NOT EXISTS "index_core_nodes_v_path_to_vnode" ON "core_nodes" ("v_path" ASC);
             '''
         )
         self.db_execute_one(
             '''
-            CREATE INDEX IF NOT EXISTS "index_core_nodes_v_hash_to_vnode" ON "core_nodes" ("v_hash"	ASC);
+            CREATE INDEX IF NOT EXISTS "index_core_nodes_v_hash_to_vnode" ON "core_nodes" ("v_hash" ASC);
             '''
         )
         self.db_execute_one(
@@ -435,14 +459,25 @@ class VfsDatabase(DbBase):
 
         self.db_execute_one(
             '''
-            CREATE TABLE IF NOT EXISTS "core_node_blocks" (
-                "node_id" INTEGER,
-                "block_index" INTEGER,
-                "block_offset" INTEGER,
-                "block_length_compressed" INTEGER,
-                "block_length_uncompressed" INTEGER,
-                PRIMARY KEY ("node_id", "block_index")
-            );
+            CREATE TABLE IF NOT EXISTS "core_node_blocks"
+            (
+                "node_id"
+                INTEGER,
+                "block_index"
+                INTEGER,
+                "block_offset"
+                INTEGER,
+                "block_length_compressed"
+                INTEGER,
+                "block_length_uncompressed"
+                INTEGER,
+                PRIMARY
+                KEY
+            (
+                "node_id",
+                "block_index"
+            )
+                );
             '''
         )
         self.db_execute_one(
@@ -453,66 +488,132 @@ class VfsDatabase(DbBase):
 
         self.db_execute_one(
             '''
-            CREATE TABLE IF NOT EXISTS "core_strings" (
-                "string" TEXT,
-                "hash32" INTEGER NOT NULL,
-                "hash48" INTEGER NOT NULL,
-                "hash64" INTEGER NOT NULL,
-                "ext_hash32" INTEGER NOT NULL,
-                PRIMARY KEY ("string", "hash32", "hash48", "hash64", "ext_hash32")
-            );
+            CREATE TABLE IF NOT EXISTS "core_strings"
+            (
+                "string"
+                TEXT,
+                "hash32"
+                INTEGER
+                NOT
+                NULL,
+                "hash48"
+                INTEGER
+                NOT
+                NULL,
+                "hash64"
+                INTEGER
+                NOT
+                NULL,
+                "ext_hash32"
+                INTEGER
+                NOT
+                NULL,
+                PRIMARY
+                KEY
+            (
+                "string",
+                "hash32",
+                "hash48",
+                "hash64",
+                "ext_hash32"
+            )
+                );
             '''
         )
         self.db_execute_one(
             '''
-            CREATE INDEX IF NOT EXISTS "core_strings_hash32_asc" ON "core_strings" ("hash32"	ASC);
+            CREATE INDEX IF NOT EXISTS "core_strings_hash32_asc" ON "core_strings" ("hash32" ASC);
             '''
         )
         self.db_execute_one(
             '''
-            CREATE INDEX IF NOT EXISTS "core_strings_hash48_asc" ON "core_strings" ("hash48"	ASC);
+            CREATE INDEX IF NOT EXISTS "core_strings_hash48_asc" ON "core_strings" ("hash48" ASC);
             '''
         )
         self.db_execute_one(
             '''
-            CREATE INDEX IF NOT EXISTS "core_strings_hash64_asc" ON "core_strings" ("hash64"	ASC);
-            '''
-        )
-
-        self.db_execute_one(
-            '''
-            CREATE TABLE IF NOT EXISTS "core_string_references" (
-                "string_rowid" INTEGER NOT NULL,
-                "node_id_src" INTEGER,
-                "is_adf_field_name" INTEGER,
-                "used_at_runtime" INTEGER,
-                "possible_file_types" INTEGER,
-                PRIMARY KEY ("string_rowid", "node_id_src", "is_adf_field_name", "used_at_runtime", "possible_file_types")
-            );
-            '''
-        )
-
-        self.db_execute_one(
-            '''
-            CREATE TABLE IF NOT EXISTS "core_objects" (
-                "node_id_src" INTEGER NOT NULL,
-                "offset" INTEGER NOT NULL, 
-                "class_str_rowid" INTEGER,
-                "name_str_rowid" INTEGER,
-                "object_id" INTEGER,
-                PRIMARY KEY ("node_id_src", "offset")
-            );
+            CREATE INDEX IF NOT EXISTS "core_strings_hash64_asc" ON "core_strings" ("hash64" ASC);
             '''
         )
 
         self.db_execute_one(
             '''
-            CREATE TABLE IF NOT EXISTS "core_object_id_ref" (
-                "object_rowid" INTEGER NOT NULL,
-                "id" INTEGER NOT NULL,
-                "flags" INTEGER,
-                PRIMARY KEY ("object_rowid", "id")
-            );
+            CREATE TABLE IF NOT EXISTS "core_string_references"
+            (
+                "string_rowid"
+                INTEGER
+                NOT
+                NULL,
+                "node_id_src"
+                INTEGER,
+                "is_adf_field_name"
+                INTEGER,
+                "used_at_runtime"
+                INTEGER,
+                "possible_file_types"
+                INTEGER,
+                PRIMARY
+                KEY
+            (
+                "string_rowid",
+                "node_id_src",
+                "is_adf_field_name",
+                "used_at_runtime",
+                "possible_file_types"
+            )
+                );
+            '''
+        )
+
+        self.db_execute_one(
+            '''
+            CREATE TABLE IF NOT EXISTS "core_objects"
+            (
+                "node_id_src"
+                INTEGER
+                NOT
+                NULL,
+                "offset"
+                INTEGER
+                NOT
+                NULL,
+                "class_str_rowid"
+                INTEGER,
+                "name_str_rowid"
+                INTEGER,
+                "object_id"
+                INTEGER,
+                PRIMARY
+                KEY
+            (
+                "node_id_src",
+                "offset"
+            )
+                );
+            '''
+        )
+
+        self.db_execute_one(
+            '''
+            CREATE TABLE IF NOT EXISTS "core_object_id_ref"
+            (
+                "object_rowid"
+                INTEGER
+                NOT
+                NULL,
+                "id"
+                INTEGER
+                NOT
+                NULL,
+                "flags"
+                INTEGER,
+                PRIMARY
+                KEY
+            (
+                "object_rowid",
+                "id"
+            )
+                );
             '''
         )
         self.db_execute_one(
@@ -522,12 +623,25 @@ class VfsDatabase(DbBase):
 
         self.db_execute_one(
             '''
-            CREATE TABLE IF NOT EXISTS "core_event_id_ref" (
-                "object_rowid" INTEGER NOT NULL,
-                "id" INTEGER NOT NULL,
-                "flags" INTEGER,
-                PRIMARY KEY ("object_rowid", "id")
-            );
+            CREATE TABLE IF NOT EXISTS "core_event_id_ref"
+            (
+                "object_rowid"
+                INTEGER
+                NOT
+                NULL,
+                "id"
+                INTEGER
+                NOT
+                NULL,
+                "flags"
+                INTEGER,
+                PRIMARY
+                KEY
+            (
+                "object_rowid",
+                "id"
+            )
+                );
             '''
         )
         self.db_execute_one(
@@ -537,23 +651,51 @@ class VfsDatabase(DbBase):
 
         self.db_execute_one(
             '''
-            CREATE TABLE IF NOT EXISTS "core_adf_types" (
-                "type_hash" INTEGER NOT NULL,
-                "missing_in" INTEGER,
-                "pickle" BLOB,
-                PRIMARY KEY ("type_hash", "missing_in", "pickle")
-            );
+            CREATE TABLE IF NOT EXISTS "core_adf_types"
+            (
+                "type_hash"
+                INTEGER
+                NOT
+                NULL,
+                "missing_in"
+                INTEGER,
+                "pickle"
+                BLOB,
+                PRIMARY
+                KEY
+            (
+                "type_hash",
+                "missing_in",
+                "pickle"
+            )
+                );
             '''
         )
 
         self.db_execute_one(
             '''
-            CREATE TABLE IF NOT EXISTS "core_gtoc_archive_def" (
-                "node_id_src" INTEGER NOT NULL,
-                "path_hash32" INTEGER NOT NULL,
-                "archive_magic" INTEGER NOT NULL,
-                PRIMARY KEY ("node_id_src", "path_hash32", "archive_magic")
-            );
+            CREATE TABLE IF NOT EXISTS "core_gtoc_archive_def"
+            (
+                "node_id_src"
+                INTEGER
+                NOT
+                NULL,
+                "path_hash32"
+                INTEGER
+                NOT
+                NULL,
+                "archive_magic"
+                INTEGER
+                NOT
+                NULL,
+                PRIMARY
+                KEY
+            (
+                "node_id_src",
+                "path_hash32",
+                "archive_magic"
+            )
+                );
             '''
         )
         self.db_execute_one(
@@ -563,14 +705,33 @@ class VfsDatabase(DbBase):
 
         self.db_execute_one(
             '''
-            CREATE TABLE IF NOT EXISTS "core_gtoc_file_entry" (
-                "def_rowid" INTEGER NOT NULL,
-                "def_index" INTEGER NOT NULL,
-                "offset" INTEGER,
-                "file_size" INTEGER NOT NULL,
-                "path_string_rowid" INTEGER NOT NULL,
-                PRIMARY KEY ("def_rowid", "def_index")
-            );
+            CREATE TABLE IF NOT EXISTS "core_gtoc_file_entry"
+            (
+                "def_rowid"
+                INTEGER
+                NOT
+                NULL,
+                "def_index"
+                INTEGER
+                NOT
+                NULL,
+                "offset"
+                INTEGER,
+                "file_size"
+                INTEGER
+                NOT
+                NULL,
+                "path_string_rowid"
+                INTEGER
+                NOT
+                NULL,
+                PRIMARY
+                KEY
+            (
+                "def_rowid",
+                "def_index"
+            )
+                );
             '''
         )
 
@@ -612,10 +773,11 @@ class VfsDatabase(DbBase):
         else:
             result_str = '*'
         nodes = []
-        CHUNK_SIZE = 512 # limit to SQLITE_MAX_VARIABLE_NUMBER and SQLITE_LIMIT_SQL_LENGTH
+        CHUNK_SIZE = 512  # limit to SQLITE_MAX_VARIABLE_NUMBER and SQLITE_LIMIT_SQL_LENGTH
         for i in range(0, len(uids), CHUNK_SIZE):
             nodes += self.db_query_all(
-                "select " + result_str + " from core_nodes where node_id in (" + ",".join(map(str, uids[i:i + CHUNK_SIZE])) + ")",
+                "select " + result_str + " from core_nodes where node_id in (" + ",".join(
+                    map(str, uids[i:i + CHUNK_SIZE])) + ")",
                 dbg='nodes_where_uid')
         if output is not None:
             return nodes
@@ -761,7 +923,8 @@ class VfsDatabase(DbBase):
 
         return results
 
-    def nodes_where_match_select_uid_v_hash_processed(self, flag=node_flag_processed_file_type, v_hash=None, ext_hash=None, suffix_like=None):
+    def nodes_where_match_select_uid_v_hash_processed(self, flag=node_flag_processed_file_type, v_hash=None,
+                                                      ext_hash=None, suffix_like=None):
         params = []
         wheres = []
 
@@ -1017,13 +1180,28 @@ class VfsDatabase(DbBase):
                 (s,),
                 dbg='object_info_add_many:0:select')
 
-            str_lookup[s] = result[0][0]
+            if len(result) == 0 or len(result[0]) == 0:
+                self.logger.log(f'WARNING: object_info_add_many: prepare strings: s == "{s}" missing')
+            else:
+                str_lookup[s] = result[0][0]
 
         str_lookup[None] = None
 
         # insertion record
+
+        not_handled =[
+            (uid, src_node_id, offset, class_str, name_str, object_id) for
+            uid, src_node_id, offset, class_str, name_str, object_id in objects if
+            class_str not in str_lookup or name_str not in str_lookup
+        ]
+        if not_handled:
+            self.logger.log(f'WARNING: object_info_add_many: missing class_str or name_str: not_handled == "{not_handled}" missing')
+
+
         object_insert = [
-            (src_node_id, offset, str_lookup[class_str], str_lookup[name_str], object_id) for uid, src_node_id, offset, class_str, name_str, object_id in objects
+            (src_node_id, offset, str_lookup[class_str], str_lookup[name_str], object_id) for
+            uid, src_node_id, offset, class_str, name_str, object_id in objects if
+            class_str in str_lookup and name_str in str_lookup
         ]
 
         self.db_execute_many(
@@ -1041,13 +1219,22 @@ class VfsDatabase(DbBase):
                 "SELECT rowid FROM core_objects WHERE node_id_src=(?) AND offset=(?)",
                 (src_node_id, offset),
                 dbg='object_info_add_many:2:select')
-            obj_rowids[uid] = result[0][0]
+            if len(result) == 0 or len(result[0]) == 0:
+                v = (uid, src_node_id, offset, class_str, name_str, object_id)
+                self.logger.log(f'WARNING: object_info_add_many: lookup records to get obj_rowids: v == "{v}" missing')
+            else:
+                obj_rowids[uid] = result[0][0]
 
         return obj_rowids
 
     def object_id_refs_add_many(self, refs, obj_rowids):
         # object_rowid((src_node_id,offset)), id, flags
-        records = [(obj_rowids[object_rowid], idd, flags) for object_rowid, idd, flags in refs]
+
+        not_handled = [(object_rowid, idd, flags) for object_rowid, idd, flags in refs if object_rowid not in obj_rowids]
+        if not_handled:
+            self.logger.log(f'WARNING: object_id_refs_add_many: missing object_rowid: not_handled == "{not_handled}" missing')
+
+        records = [(obj_rowids[object_rowid], idd, flags) for object_rowid, idd, flags in refs if object_rowid in obj_rowids]
 
         self.db_execute_many(
             "INSERT OR IGNORE INTO core_object_id_ref VALUES (?,?,?)",
@@ -1171,15 +1358,14 @@ class VfsDatabase(DbBase):
 
             file_entry_db = self.db_query_all(
                 """
-                SELECT 
-                    core_gtoc_file_entry.def_index, 
-                    core_gtoc_file_entry.offset, 
-                    core_gtoc_file_entry.file_size, 
-                    core_strings.hash32, 
-                    core_strings.ext_hash32, 
-                    core_strings.string 
+                SELECT core_gtoc_file_entry.def_index,
+                       core_gtoc_file_entry.offset,
+                       core_gtoc_file_entry.file_size,
+                       core_strings.hash32,
+                       core_strings.ext_hash32,
+                       core_strings.string
                 FROM core_gtoc_file_entry
-                INNER JOIN core_strings ON core_gtoc_file_entry.path_string_rowid=core_strings.ROWID
+                         INNER JOIN core_strings ON core_gtoc_file_entry.path_string_rowid = core_strings.ROWID
                 WHERE def_rowid = (?)
                 ORDER BY def_index ASC
                 """,
@@ -1268,7 +1454,7 @@ class VfsDatabase(DbBase):
 
         return adf_map, adf_missing
 
-    def generate_cache_file_name(self, node: VfsNode, ext = '.dat'):
+    def generate_cache_file_name(self, node: VfsNode, ext='.dat'):
         pid = node.pid
         parent_nodes = []
         parent_paths = []
@@ -1296,7 +1482,7 @@ class VfsDatabase(DbBase):
 
         return file_name
 
-    def file_obj_from(self, node: VfsNode, compression_pass = False):
+    def file_obj_from(self, node: VfsNode, compression_pass=False):
         compression_type = node.compression_type_get()
         compression_flag = node.compression_flag_get()
 
@@ -1304,9 +1490,10 @@ class VfsDatabase(DbBase):
             if compression_flag in {compression_flag_aaf}:
                 file_name = self.generate_cache_file_name(node, '.xdat')
                 if not UniPath.isfile(file_name):
-                    
+
                     # Extract AAF from compressed ARC/TAB
-                    if compression_type in {compression_v2_zlib, compression_v4_01_zlib, compression_v4_03_zstd, compression_v4_04_oo}:
+                    if compression_type in {compression_v2_zlib, compression_v4_01_zlib, compression_v4_03_zstd,
+                                            compression_v4_04_oo}:
                         in_buffer = self.file_obj_from(node, True)
 
                     # Extract AAF from non-compressed ARC/TAB
@@ -1317,7 +1504,8 @@ class VfsDatabase(DbBase):
                             in_buffer = pf.read(node.size_c)
                             in_buffer = io.BytesIO(in_buffer)
                     else:
-                        self.logger.log(f'NOT IMPLEMENTED: COMPRESSION TYPE {compression_type}: B: id:{node.uid}, pid:{node.pid}, v:{node.v_path}, p:{node.p_path}, cs:{node.size_c}, us:{node.size_u}')
+                        self.logger.log(
+                            f'NOT IMPLEMENTED: COMPRESSION TYPE {compression_type}: B: id:{node.uid}, pid:{node.pid}, v:{node.v_path}, p:{node.p_path}, cs:{node.size_c}, us:{node.size_u}')
                         raise EDecaUnknownCompressionType(compression_type)
 
                     # Extract file from AAF container
@@ -1347,7 +1535,7 @@ class VfsDatabase(DbBase):
                 make_dir_for_file(file_name)
                 with self.file_obj_from(parent_node) as f_in:
                     buffer_out = b''
-                    
+
                     blocks = node.blocks_get(self)
                     if blocks:
                         for bi, (block_offset, compressed_len, uncompressed_len) in enumerate(blocks):
@@ -1377,9 +1565,11 @@ class VfsDatabase(DbBase):
                     pf.seek(node.offset)
                     buffer_in = pf.read(node.size_c)
 
-                self.logger.log(f'B: id:{node.uid}, pid:{node.pid}, v:{node.v_path}, p:{node.p_path}, cs:{node.size_c}, us:{node.size_u}')
+                self.logger.log(
+                    f'B: id:{node.uid}, pid:{node.pid}, v:{node.v_path}, p:{node.p_path}, cs:{node.size_c}, us:{node.size_u}')
                 buffer_out = extract_aaf(ArchiveFile(io.BytesIO(buffer_in)))
-                self.logger.log(f'E: id:{node.uid}, pid:{node.pid}, v:{node.v_path}, p:{node.p_path}, cs:{node.size_c}, us:{node.size_u}')
+                self.logger.log(
+                    f'E: id:{node.uid}, pid:{node.pid}, v:{node.v_path}, p:{node.p_path}, cs:{node.size_c}, us:{node.size_u}')
 
                 make_dir_for_file(file_name)
                 with open(file_name, 'wb') as fo:
@@ -1455,7 +1645,8 @@ class VfsDatabase(DbBase):
                 return open(file_name, 'rb')
 
         elif compression_type != compression_00_none:
-            self.logger.log(f'NOT IMPLEMENTED: COMPRESSION TYPE {compression_type}: B: id:{node.uid}, pid:{node.pid}, v:{node.v_path}, p:{node.p_path}, cs:{node.size_c}, us:{node.size_u}')
+            self.logger.log(
+                f'NOT IMPLEMENTED: COMPRESSION TYPE {compression_type}: B: id:{node.uid}, pid:{node.pid}, v:{node.v_path}, p:{node.p_path}, cs:{node.size_c}, us:{node.size_u}')
             raise EDecaUnknownCompressionType(compression_type)
         elif node.file_type == FTYPE_ADF_BARE:
             parent_node = self.node_where_uid(node.pid)
@@ -1494,6 +1685,7 @@ class VfsDatabase(DbBase):
             return ''
 
         return self._lookup_note_from_file_path.get(path, '')
+
 
 '''
 --vfs-fs dropzone --vfs-archive patch_win64 --vfs-archive archives_win64 --vfs-fs .

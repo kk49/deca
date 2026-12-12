@@ -92210,3 +92210,8 @@ worlds/world5/locations/hp_nh/z00/mission_locations/sm14180.nl
 worlds/world5/locations/hp_nh/z00/mission_locations/sm14180.fmod_guids
 worlds/world5/locations/hp_nh/z00/mission_locations/sm14180.stringlookup
 worlds/world5/locations/hp_nh/z00/mission_locations/sm14180.blo
+sound/fmod_banks/animal_muskdeer.fmod_bankc
+sound/fmod_banks/animal_muskdeer.fmod_bank
+sound/fmod_banks/animal_muskdeer.fmod
+textures/hp_ai_textures/spawn_maps/reserve_20_red_deer.bmp
+textures/hp_ai_textures/spawn_maps/reserve_20_red_deer.bmpc

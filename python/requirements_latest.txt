@@ -8,7 +8,7 @@ Pillow
 pygltflib
 PySide6
 scipy
-setuptools
+setuptools<82  # for kaitaistruct, need pkg_resources
 XlsxWriter
 zstandard
 zugbruecke
